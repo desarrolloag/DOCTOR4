@@ -1,0 +1,15 @@
+{
+  "endpointUrl": "https://integrate.api.nvidia.com/v1/chat/completions",
+  "apiKey": "",
+  "activeModel": "nvidia/nemotron-3-super",
+  "availableModels": [
+    "nvidia/nemotron-3-super",
+    "nvidia/llama-3.1-nemotron-ultra-253b-v1",
+    "meta/llama-3.3-70b-instruct"
+  ],
+  "temperature": 0.25,
+  "maxTokens": 650,
+  "stream": true,
+  "kioskPin": "2026",
+  "continuousListeningDefault": true
+}

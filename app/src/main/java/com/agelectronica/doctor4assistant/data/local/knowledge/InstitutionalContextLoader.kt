@@ -1,0 +1,92 @@
+package com.agelectronica.doctor4assistant.data.local.knowledge
+
+import android.content.Context
+import com.agelectronica.doctor4assistant.data.local.config.SucursalConfig
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class InstitutionalContextLoader @Inject constructor(
+    @ApplicationContext private val context: Context
+) {
+    private val fullText: String by lazy {
+        context.assets.open("knowledge/contexto_institucional.txt")
+            .bufferedReader(Charsets.UTF_8)
+            .use { it.readText() }
+    }
+
+    private val sections: List<Pair<String, String>> by lazy {
+        val regex = Regex("(?m)^(\\d+\\.\\s+[A-ZÁÉÍÓÚÑ\\s:]+)$")
+        val matches = regex.findAll(fullText).toList()
+        if (matches.isEmpty()) {
+            listOf("GENERAL" to fullText)
+        } else {
+            matches.mapIndexed { idx, match ->
+                val start = match.range.first
+                val end = if (idx + 1 < matches.size) matches[idx + 1].range.first else fullText.length
+                match.value.trim() to fullText.substring(start, end).trim()
+            }
+        }
+    }
+
+    fun buildSystemPrompt(
+        userQuery: String,
+        sucursal: SucursalConfig,
+        catalogContext: String
+    ): String {
+        val alwaysIncludePrefixes = listOf("1.", "10.", "11.", "12.", "13.", "15.")
+        val coreSections = sections.filter { (title, _) ->
+            alwaysIncludePrefixes.any { title.startsWith(it) }
+        }
+
+        val queryWords = userQuery.lowercase()
+            .split(Regex("\\s+"))
+            .filter { it.length >= 4 }
+
+        val dynamicSections = sections
+            .filter { (title, _) -> alwaysIncludePrefixes.none { title.startsWith(it) } }
+            .map { pair ->
+                val bodyLower = pair.second.lowercase()
+                val score = queryWords.count { bodyLower.contains(it) }
+                pair to score
+            }
+            .filter { it.second > 0 }
+            .sortedByDescending { it.second }
+            .take(2)
+            .map { it.first }
+
+        val sucursalBlock = buildString {
+            appendLine("=== CONFIGURACIÓN DE SUCURSAL ACTUAL ===")
+            appendLine("Sitio web oficial: ${sucursal.sitioWeb}")
+            if (sucursal.nombreSucursal.isNotBlank()) appendLine("Sucursal: ${sucursal.nombreSucursal}")
+            if (sucursal.direccion.isNotBlank()) appendLine("Dirección: ${sucursal.direccion}")
+            if (sucursal.horario.isNotBlank()) appendLine("Horario: ${sucursal.horario}")
+            if (sucursal.telefono.isNotBlank()) appendLine("Teléfono: ${sucursal.telefono}")
+            if (sucursal.whatsapp.isNotBlank()) appendLine("WhatsApp: ${sucursal.whatsapp}")
+            if (sucursal.nombreSucursal.isBlank() && sucursal.direccion.isBlank()) {
+                appendLine("Nota: No hay datos locales de sucursal configurados; si preguntan por ubicación/horarios/contacto, remite únicamente a ${sucursal.sitioWeb} o al mostrador de atención.")
+            }
+        }
+
+        return buildString {
+            appendLine("Eres el asistente conversacional inteligente del robot de servicio DOCTOR4-ROBOT en AG Electrónica S.A.P.I. de C.V.")
+            appendLine("Responde siempre en español de México (es-MX), de forma clara, natural, amable y concisa (ideal para lectura en voz alta en tienda).")
+            appendLine("REGLA ESTRICTA DE CATÁLOGO Y PRECIOS: Nunca inventes precios, existencias ni números de parte. Si el cliente pregunta por precio o stock, indícale que puede consultarlo en https://agelectronica.com/ o con un asesor en mostrador, y menciona los códigos NUM_PARTE encontrados en el catálogo local.")
+            appendLine()
+            appendLine(sucursalBlock)
+            appendLine("=== CONTEXTO INSTITUCIONAL (AG ELECTRÓNICA) ===")
+            (coreSections + dynamicSections).forEach { (_, body) ->
+                appendLine(body)
+                appendLine()
+            }
+            if (catalogContext.isNotBlank()) {
+                appendLine("=== RESULTADOS DEL CATÁLOGO LOCAL (num partes.json) ===")
+                appendLine(catalogContext)
+            } else {
+                appendLine("=== CATÁLOGO LOCAL ===")
+                appendLine("No se encontraron coincidencias directas en el catálogo local para esta consulta.")
+            }
+        }
+    }
+}
