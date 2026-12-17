@@ -53,14 +53,18 @@ class NvidiaNimClient @Inject constructor() {
     ): Flow<NimStreamEvent> = callbackFlow {
         cancelActiveStream()
 
+        val models = (listOf(config.activeModel) + config.availableModels).distinct()
+
+        fun start(index: Int) {
+        val model = models[index]
         val payload = ChatCompletionRequest(
-            model = config.activeModel,
+            model = model,
             messages = messages,
             temperature = config.temperature,
             maxTokens = config.maxTokens,
             stream = config.stream,
             // Sin razonamiento: responde antes y no agota max_tokens
-            chatTemplateKwargs = if ("nemotron-3" in config.activeModel) {
+            chatTemplateKwargs = if ("nemotron-3" in model) {
                 mapOf("enable_thinking" to false)
             } else null
         )
@@ -105,10 +109,14 @@ class NvidiaNimClient @Inject constructor() {
 
             override fun onFailure(eventSource: EventSource, t: Throwable?, response: Response?) {
                 val code = response?.code
+                if ((code == 404 || code == 410) && index + 1 < models.size && !isClosedForSend) {
+                    start(index + 1)
+                    return
+                }
                 val msg = when {
                     code == 401 -> "Error de autenticación con NVIDIA NIM (API Key inválida)."
                     code == 429 -> "Límite temporal de peticiones en NVIDIA NIM. Intenta de nuevo en unos segundos."
-                    code == 404 -> "Modelo no disponible en NVIDIA NIM (404): ${config.activeModel}"
+                    code == 404 || code == 410 -> "Ningún modelo configurado está disponible en NVIDIA NIM ($code)."
                     code != null -> "Error HTTP $code al consultar NVIDIA NIM."
                     t != null -> "Sin conexión a NVIDIA NIM: ${t.localizedMessage ?: "error de red"}"
                     else -> "Error desconocido de conexión con NVIDIA NIM."
@@ -119,6 +127,9 @@ class NvidiaNimClient @Inject constructor() {
         }
 
         activeEventSource = EventSources.createFactory(client).newEventSource(request, listener)
+        }
+
+        start(0)
 
         awaitClose {
             cancelActiveStream()

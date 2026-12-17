@@ -15,10 +15,11 @@ import javax.inject.Singleton
 data class AiConfig(
     val endpointUrl: String = "https://integrate.api.nvidia.com/v1/chat/completions",
     val apiKey: String = "",
-    val activeModel: String = "nvidia/nemotron-3-super-120b-a12b",
+    val activeModel: String = "nvidia/nemotron-3.5-lightning-30b-a3b",
     val availableModels: List<String> = listOf(
-        "nvidia/nemotron-3-super-120b-a12b",
-        "meta/llama-3.3-70b-instruct"
+        "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "nvidia/nemotron-3-ultra-550b-a55b",
+        "nvidia/nemotron-3.5-super-vl-120b-a12b"
     ),
     val temperature: Double = 0.25,
     val maxTokens: Int = 650,

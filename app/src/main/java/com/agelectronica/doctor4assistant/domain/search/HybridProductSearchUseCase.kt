@@ -17,12 +17,15 @@ class HybridProductSearchUseCase @Inject constructor(
         "para", "por", "con", "sin", "en", "sobre", "que", "cual", "tienen",
         "tienes", "busco", "necesito", "quiero", "dame", "muestra", "precio",
         "costo", "cuanto", "cuesta", "hay", "disponible", "componente", "parte",
-        "numero", "codigo", "modelo", "hola", "buenos", "dias", "tardes", "noches"
+        "numero", "codigo", "modelo", "como", "estas", "esta", "gracias", "adios", "bien", "tal", "favor",
+        "hola", "buenos", "dias", "tardes", "noches"
     )
 
     suspend fun search(query: String, limit: Int = 8): List<ProductRecord> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return@withContext emptyList()
+        val words = trimmed.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+        if (words.all { plain(it) in stopWords }) return@withContext emptyList()
 
         val db = dbHelper.getReadableDatabase()
         val results = LinkedHashMap<Long, ProductRecord>()
@@ -32,6 +35,7 @@ class HybridProductSearchUseCase @Inject constructor(
             .filter { it.isNotEmpty() }
 
         val codeCandidates = rawTokens
+            .filter { plain(it) !in stopWords }
             .filter { token -> token.any { it.isDigit() } || token.contains('-') || token.length >= 4 }
             .map { normalizeCode(it) }
             .filter { it.length >= 2 }
@@ -90,7 +94,7 @@ class HybridProductSearchUseCase @Inject constructor(
         if (results.size < limit) {
             val ftsTerms = rawTokens
                 .map { it.lowercase() }
-                .filter { it.length >= 2 && it !in stopWords }
+                .filter { it.length >= 2 && plain(it) !in stopWords }
                 .map { sanitizeFtsToken(it) }
                 .filter { it.isNotEmpty() }
                 .distinct()
@@ -195,6 +199,12 @@ class HybridProductSearchUseCase @Inject constructor(
 
         results.values.take(limit)
     }
+
+    // minúsculas y sin acentos
+    private fun plain(word: String): String =
+        java.text.Normalizer.normalize(word.lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .trim('¿', '¡', '?', '!', ',', '.')
 
     private fun normalizeCode(raw: String): String {
         return raw.uppercase().replace(Regex("[^A-Z0-9]"), "")
