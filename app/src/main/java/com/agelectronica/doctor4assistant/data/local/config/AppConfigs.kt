@@ -15,10 +15,10 @@ import javax.inject.Singleton
 data class AiConfig(
     val endpointUrl: String = "https://integrate.api.nvidia.com/v1/chat/completions",
     val apiKey: String = "",
-    val activeModel: String = "nvidia/nemotron-3-super",
+    val activeModel: String = "nvidia/nemotron-3-super-120b-a12b",
     val availableModels: List<String> = listOf(
-        "nvidia/nemotron-3-super",
-        "nvidia/llama-3.1-nemotron-ultra-253b-v1"
+        "nvidia/nemotron-3-super-120b-a12b",
+        "meta/llama-3.3-70b-instruct"
     ),
     val temperature: Double = 0.25,
     val maxTokens: Int = 650,
@@ -62,6 +62,7 @@ class ConfigRepository @Inject constructor(
             .use { it.readText() }
         val base = json.decodeFromString<AiConfig>(assetJson)
         val overrideModel = prefs.getString("active_model", null)
+            ?.takeIf { it in base.availableModels }
         val overrideContinuous = if (prefs.contains("continuous_listening")) {
             prefs.getBoolean("continuous_listening", base.continuousListeningDefault)
         } else {

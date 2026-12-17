@@ -27,7 +27,11 @@ sealed class NimStreamEvent {
 @Singleton
 class NvidiaNimClient @Inject constructor() {
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = false
+    }
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -54,7 +58,11 @@ class NvidiaNimClient @Inject constructor() {
             messages = messages,
             temperature = config.temperature,
             maxTokens = config.maxTokens,
-            stream = config.stream
+            stream = config.stream,
+            // Sin razonamiento: responde antes y no agota max_tokens
+            chatTemplateKwargs = if ("nemotron-3" in config.activeModel) {
+                mapOf("enable_thinking" to false)
+            } else null
         )
 
         val body = json.encodeToString(payload)
@@ -100,6 +108,7 @@ class NvidiaNimClient @Inject constructor() {
                 val msg = when {
                     code == 401 -> "Error de autenticación con NVIDIA NIM (API Key inválida)."
                     code == 429 -> "Límite temporal de peticiones en NVIDIA NIM. Intenta de nuevo en unos segundos."
+                    code == 404 -> "Modelo no disponible en NVIDIA NIM (404): ${config.activeModel}"
                     code != null -> "Error HTTP $code al consultar NVIDIA NIM."
                     t != null -> "Sin conexión a NVIDIA NIM: ${t.localizedMessage ?: "error de red"}"
                     else -> "Error desconocido de conexión con NVIDIA NIM."

@@ -136,7 +136,10 @@ class JarvisAgentOrchestrator @Inject constructor(
     }
 
     fun submitUserQuery(rawQuery: String) {
+        // Corrige cómo el dictado suele escribir "NVIDIA Jetson"
         val query = rawQuery.trim()
+            .replace(Regex("\\benvidia\\b", RegexOption.IGNORE_CASE), "NVIDIA")
+            .replace(Regex("\\bNVIDIA (jason|yeison|yetson|jetson)\\b", RegexOption.IGNORE_CASE), "NVIDIA Jetson")
         if (query.isEmpty()) return
 
         activeQueryJob?.cancel()
