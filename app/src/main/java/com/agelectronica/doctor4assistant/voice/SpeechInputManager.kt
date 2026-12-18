@@ -66,7 +66,7 @@ class SpeechInputManager @Inject constructor(
                     putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                     if (android.os.Build.VERSION.SDK_INT >= 33) {
                         putStringArrayListExtra(
-                            RecognizerIntent.EXTRA_BIAS_STRINGS,
+                            "android.speech.extra.BIAS_STRINGS",
                             arrayListOf("NVIDIA Jetson", "Jetson Orin Nano", "Jetson Nano", "Raspberry Pi", "Arduino", "ESP32", "Tero")
                         )
                     }
