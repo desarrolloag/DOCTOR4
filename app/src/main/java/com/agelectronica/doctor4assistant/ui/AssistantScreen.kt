@@ -94,7 +94,7 @@ fun AssistantScreen(
                     letterSpacing = 1.5.sp
                 )
                 Text(
-                    text = "Asistente DOCTOR4-ROBOT · ${state.indexedProductsCount} partes indexadas",
+                    text = "Asistente TERO · ${state.indexedProductsCount} partes indexadas",
                     color = TextSecondary,
                     fontSize = 14.sp
                 )
@@ -142,7 +142,7 @@ fun AssistantScreen(
         if (state.activeProducts.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Fichas de Catálogo Local (escanea el QR para precio y existencia en agelectronica.com)",
+                    text = "Mis 3 mejores opciones (escanea el QR para precio y existencia en agelectronica.com)",
                     color = AccentCyan,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
@@ -372,7 +372,7 @@ private fun RobotOrbHeader(
                 )
             }
             Text(
-                text = "Modelo: $activeModel",
+                text = "TERO · asistente de AG Electrónica",
                 color = TextSecondary.copy(alpha = 0.75f),
                 fontSize = 12.sp
             )
@@ -397,7 +397,7 @@ private fun ChatBubbleItem(turn: ChatTurn) {
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = if (turn.isUser) "Cliente" else "Asistente AG Electrónica",
+                    text = if (turn.isUser) "Cliente" else "TERO",
                     color = if (turn.isUser) AccentCyan else AccentAmber,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold

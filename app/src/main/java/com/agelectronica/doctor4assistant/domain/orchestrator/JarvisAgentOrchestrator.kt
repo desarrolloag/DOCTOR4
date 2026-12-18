@@ -14,6 +14,7 @@ import com.agelectronica.doctor4assistant.domain.search.HybridProductSearchUseCa
 import com.agelectronica.doctor4assistant.robot.RobotHardwareController
 import com.agelectronica.doctor4assistant.voice.SpeechInputManager
 import com.agelectronica.doctor4assistant.voice.SpeechOutputManager
+import com.agelectronica.doctor4assistant.voice.TechnicalSpeechFormatter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -60,7 +61,7 @@ class JarvisAgentOrchestrator @Inject constructor(
             turns = listOf(
                 ChatTurn(
                     isUser = false,
-                    text = "¡Hola! Soy el asistente de AG Electrónica en DOCTOR4-ROBOT. Pregúntame por componentes, números de parte o soluciones de electrónica y Edge AI."
+                    text = "Hola, soy Tero, el asistente de AG Electrónica. Pregúntame por componentes, números de parte o soluciones de Edge AI. Prometo no juzgar ese proyecto que \"solo necesita una resistencia más\"."
                 )
             )
         )
@@ -165,7 +166,7 @@ class JarvisAgentOrchestrator @Inject constructor(
         setPhase(AgentPhase.THINKING, RobotEmotion.THINKING)
 
         activeQueryJob = scope.launch {
-            val matchedProducts = hybridSearch.search(query, limit = 8)
+            val matchedProducts = hybridSearch.search(query, limit = 3)
             _uiState.update { it.copy(activeProducts = matchedProducts) }
 
             val catalogContext = if (matchedProducts.isEmpty()) {
@@ -200,10 +201,15 @@ class JarvisAgentOrchestrator @Inject constructor(
                             setPhase(AgentPhase.SPEAKING, RobotEmotion.SPEAKING)
                         }
 
-                        updateAssistantTurn(assistantTurnId, fullBuffer.toString(), matchedProducts, isStreaming = true)
+                        updateAssistantTurn(assistantTurnId, TechnicalSpeechFormatter.cleanForDisplay(fullBuffer.toString()), matchedProducts, isStreaming = true)
 
                         val buffered = sentenceBuffer.toString()
-                        val lastBoundary = buffered.lastIndexOfAny(charArrayOf('.', '!', '?', '\n'))
+                        // Un punto solo cierra frase si va seguido de espacio (no corta "3.5" ni "agelectronica.com")
+                        val lastBoundary = buffered.indices.lastOrNull { k ->
+                            val ch = buffered[k]
+                            ch == '!' || ch == '?' || ch == '\n' ||
+                                (ch == '.' && k + 1 < buffered.length && buffered[k + 1].isWhitespace())
+                        } ?: -1
                         if (lastBoundary >= 18) {
                             val readySentence = buffered.substring(0, lastBoundary + 1).trim()
                             val remainder = buffered.substring(lastBoundary + 1)
@@ -226,7 +232,7 @@ class JarvisAgentOrchestrator @Inject constructor(
                                 "No recibí respuesta del modelo. Por favor intenta nuevamente."
                             }
                         }
-                        updateAssistantTurn(assistantTurnId, finalText, matchedProducts, isStreaming = false)
+                        updateAssistantTurn(assistantTurnId, TechnicalSpeechFormatter.cleanForDisplay(finalText), matchedProducts, isStreaming = false)
 
                         if (!speechOut.isSpeaking.value) {
                             if (aiCfg.continuousListeningDefault && speechIn.isSttAvailable) {
@@ -239,7 +245,7 @@ class JarvisAgentOrchestrator @Inject constructor(
 
                     is NimStreamEvent.Error -> {
                         val fallbackMsg = if (matchedProducts.isNotEmpty()) {
-                            "Hubo un problema de red con la IA (${event.message}), pero encontré ${matchedProducts.size} productos en el catálogo local que puedes revisar en pantalla."
+                            "Tengo un pequeño problema para conectarme, pero encontré ${matchedProducts.size} opciones en el catálogo que puedes revisar en pantalla."
                         } else {
                             event.message
                         }

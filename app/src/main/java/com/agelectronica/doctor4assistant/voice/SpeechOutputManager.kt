@@ -34,7 +34,10 @@ class SpeechOutputManager @Inject constructor(
                 if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
                     tts?.setLanguage(Locale("es", "ES"))
                 }
-                tts?.setSpeechRate(1.02f)
+                tts?.setSpeechRate(1.0f)
+                // Tono grave para una voz más masculina
+                tts?.setPitch(0.82f)
+                pickMaleVoice()
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
                         _isSpeaking.value = true
@@ -60,6 +63,25 @@ class SpeechOutputManager @Inject constructor(
                 isReady = true
             }
         }
+    }
+
+    /** Elige la voz en español que más probablemente sea masculina (es-MX primero). */
+    private fun pickMaleVoice() {
+        val engine = tts ?: return
+        val voices = runCatching { engine.voices }.getOrNull() ?: return
+        val best = voices
+            .filter { it.locale.language == "es" && it.features?.contains("notInstalled") != true }
+            .maxByOrNull { v ->
+                val n = v.name.lowercase()
+                var score = 0
+                if (n.contains("female")) score -= 50
+                else if (n.contains("male")) score += 50
+                if (n.contains("-esd-") || n.contains("-eed-")) score += 25
+                score += when (v.locale.country) { "MX" -> 20; "US" -> 10; "419" -> 10; else -> 5 }
+                if (!v.isNetworkConnectionRequired) score += 2
+                score + v.quality / 100
+            }
+        if (best != null) runCatching { engine.voice = best }
     }
 
     fun setOnQueueDrainedListener(listener: () -> Unit) {

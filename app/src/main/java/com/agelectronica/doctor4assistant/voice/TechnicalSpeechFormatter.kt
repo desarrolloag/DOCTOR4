@@ -2,9 +2,43 @@ package com.agelectronica.doctor4assistant.voice
 
 object TechnicalSpeechFormatter {
 
+    private const val OPAQUE_CODE = "el modelo que ves en pantalla"
+
+    /** Quita Markdown (asteriscos, viñetas, encabezados) para mostrar texto limpio. */
+    fun cleanForDisplay(raw: String): String = raw
+        .replace(Regex("\\*{1,3}"), "")
+        .replace("`", "")
+        .replace(Regex("(?m)^\\s*#{1,6}\\s*"), "")
+        .replace(Regex("(?m)^\\s*[-•]\\s+"), "")
+        .trim()
+
+    private val codeRegex = Regex("\\b[A-Za-z0-9]+(?:[-_/][A-Za-z0-9]+)+\\b|\\b[A-Za-z0-9]{7,}\\b")
+    private val numberUnit = Regex("^\\d+[A-Za-z]{1,4}$")
+
+    /**
+     * Nombres tipo JETSON-ORIN-NANO-8GB-KIT se leen como palabras ("Jetson Orin Nano 8GB Kit").
+     * Códigos opacos como AN80T51 no se deletrean: se remite a la pantalla.
+     */
+    private fun speakCode(token: String): String {
+        if (numberUnit.matches(token)) return token
+        val parts = token.split(Regex("[-_/]"))
+        val hasDigit = token.any { it.isDigit() }
+        if (parts.size == 1) {
+            return if (hasDigit && token.any { it.isLetter() }) OPAQUE_CODE else token
+        }
+        val words = parts.count { p -> p.length >= 3 && p.all { it.isLetter() } }
+        if (hasDigit && words * 2 < parts.size) return OPAQUE_CODE
+        return parts.joinToString(" ") { p ->
+            if (p.length >= 3 && p.all { it.isLetter() }) p.lowercase().replaceFirstChar { it.uppercase() } else p
+        }
+    }
+
     fun formatForSpeech(rawText: String): String {
-        var text = rawText
+        var text = cleanForDisplay(rawText)
             .replace(Regex("https?://\\S+"), "nuestro sitio web agelectronica punto com")
+            .let { codeRegex.replace(it) { m -> speakCode(m.value) } }
+            // Evita "el el modelo que ves en pantalla"
+            .replace(Regex("\\b(?:el|la|los|las|un|una)\\s+$OPAQUE_CODE", RegexOption.IGNORE_CASE), OPAQUE_CODE)
             .replace(Regex("[*#_`~>|]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
@@ -32,6 +66,14 @@ object TechnicalSpeechFormatter {
             Regex("\\bSBC\\b") to "S B C",
             Regex("\\bIoT\\b") to "I o T",
             Regex("\\bLiDAR\\b", RegexOption.IGNORE_CASE) to "Láidar",
+            Regex("\\b(\\d+)\\s*GB\\b", RegexOption.IGNORE_CASE) to "$1 gigas",
+            Regex("\\b(\\d+)\\s*MB\\b", RegexOption.IGNORE_CASE) to "$1 megas",
+            Regex("\\b(\\d+)\\s*TB\\b", RegexOption.IGNORE_CASE) to "$1 teras",
+            Regex("\\bNVIDIA\\b", RegexOption.IGNORE_CASE) to "Envidia",
+            Regex("\\bJetson\\b", RegexOption.IGNORE_CASE) to "Yétson",
+            Regex("\\bRaspberry Pi\\b", RegexOption.IGNORE_CASE) to "Raspberi Pai",
+            Regex("\\bUSB\\b") to "U S B",
+            Regex("\\bTERO\\b") to "Tero",
             Regex("\\bNIM\\b") to "Nim",
             Regex("\\bIA\\b") to "inteligencia artificial"
         )
