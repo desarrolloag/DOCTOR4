@@ -138,9 +138,7 @@ class JarvisAgentOrchestrator @Inject constructor(
 
     fun submitUserQuery(rawQuery: String) {
         // Corrige cómo el dictado suele escribir "NVIDIA Jetson"
-        val query = rawQuery.trim()
-            .replace(Regex("\\benvidia\\b", RegexOption.IGNORE_CASE), "NVIDIA")
-            .replace(Regex("\\bNVIDIA (jason|yeison|yetson|jetson)\\b", RegexOption.IGNORE_CASE), "NVIDIA Jetson")
+        val query = TechnicalSpeechFormatter.fixDictation(rawQuery.trim())
         if (query.isEmpty()) return
 
         activeQueryJob?.cancel()
@@ -190,10 +188,31 @@ class JarvisAgentOrchestrator @Inject constructor(
 
             val fullBuffer = StringBuilder()
             val sentenceBuffer = StringBuilder()
+            val spokenText = StringBuilder()
+            var spokenSentences = 0
+            var done = false
+
+            fun finishTurn(finalText: String) {
+                done = true
+                updateAssistantTurn(
+                    assistantTurnId,
+                    TechnicalSpeechFormatter.cleanForDisplay(TechnicalSpeechFormatter.sanitizeIdentity(finalText)),
+                    matchedProducts,
+                    isStreaming = false
+                )
+                if (!speechOut.isSpeaking.value) {
+                    if (aiCfg.continuousListeningDefault && speechIn.isSttAvailable) {
+                        startListening()
+                    } else {
+                        setPhase(AgentPhase.IDLE, RobotEmotion.HAPPY)
+                    }
+                }
+            }
 
             nimClient.streamChat(aiCfg, messages).collect { event ->
                 when (event) {
                     is NimStreamEvent.Token -> {
+                        if (done) return@collect
                         fullBuffer.append(event.text)
                         sentenceBuffer.append(event.text)
 
@@ -201,7 +220,7 @@ class JarvisAgentOrchestrator @Inject constructor(
                             setPhase(AgentPhase.SPEAKING, RobotEmotion.SPEAKING)
                         }
 
-                        updateAssistantTurn(assistantTurnId, TechnicalSpeechFormatter.cleanForDisplay(fullBuffer.toString()), matchedProducts, isStreaming = true)
+                        updateAssistantTurn(assistantTurnId, TechnicalSpeechFormatter.cleanForDisplay(TechnicalSpeechFormatter.sanitizeIdentity(fullBuffer.toString())), matchedProducts, isStreaming = true)
 
                         val buffered = sentenceBuffer.toString()
                         // Un punto solo cierra frase si va seguido de espacio (no corta "3.5" ni "agelectronica.com")
@@ -215,14 +234,24 @@ class JarvisAgentOrchestrator @Inject constructor(
                             val remainder = buffered.substring(lastBoundary + 1)
                             sentenceBuffer.clear()
                             sentenceBuffer.append(remainder)
-                            speechOut.speakQueued(readySentence)
+                            val safe = TechnicalSpeechFormatter.sanitizeIdentity(readySentence)
+                            speechOut.speakQueued(safe)
+                            spokenText.append(safe).append(' ')
+                            spokenSentences++
+                            // Tope: Tero no da discursos (máx. 4 frases)
+                            if (spokenSentences >= 4) {
+                                nimClient.cancelActiveStream()
+                                finishTurn(spokenText.toString())
+                                return@collect
+                            }
                         }
                     }
 
                     is NimStreamEvent.Completed -> {
+                        if (done) return@collect
                         val remaining = sentenceBuffer.toString().trim()
                         if (remaining.isNotEmpty()) {
-                            speechOut.speakQueued(remaining)
+                            speechOut.speakQueued(TechnicalSpeechFormatter.sanitizeIdentity(remaining))
                             sentenceBuffer.clear()
                         }
                         val finalText = fullBuffer.toString().ifBlank {
@@ -232,18 +261,11 @@ class JarvisAgentOrchestrator @Inject constructor(
                                 "No recibí respuesta del modelo. Por favor intenta nuevamente."
                             }
                         }
-                        updateAssistantTurn(assistantTurnId, TechnicalSpeechFormatter.cleanForDisplay(finalText), matchedProducts, isStreaming = false)
-
-                        if (!speechOut.isSpeaking.value) {
-                            if (aiCfg.continuousListeningDefault && speechIn.isSttAvailable) {
-                                startListening()
-                            } else {
-                                setPhase(AgentPhase.IDLE, RobotEmotion.HAPPY)
-                            }
-                        }
+                        finishTurn(finalText)
                     }
 
                     is NimStreamEvent.Error -> {
+                        if (done) return@collect
                         val fallbackMsg = if (matchedProducts.isNotEmpty()) {
                             "Tengo un pequeño problema para conectarme, pero encontré ${matchedProducts.size} opciones en el catálogo que puedes revisar en pantalla."
                         } else {

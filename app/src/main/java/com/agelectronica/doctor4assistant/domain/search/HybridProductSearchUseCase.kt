@@ -18,6 +18,7 @@ class HybridProductSearchUseCase @Inject constructor(
         "tienes", "busco", "necesito", "quiero", "dame", "muestra", "precio",
         "costo", "cuanto", "cuesta", "hay", "disponible", "componente", "parte",
         "numero", "codigo", "modelo", "como", "estas", "esta", "gracias", "adios", "bien", "tal", "favor",
+        "vendes", "venden", "vende", "productos", "producto", "equipos", "equipo", "manejan", "cuentan", "dispositivos", "articulos",
         "hola", "buenos", "dias", "tardes", "noches"
     )
 

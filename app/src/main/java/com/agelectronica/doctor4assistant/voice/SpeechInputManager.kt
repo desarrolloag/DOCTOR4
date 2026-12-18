@@ -64,6 +64,12 @@ class SpeechInputManager @Inject constructor(
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "es-MX")
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                     putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                    if (android.os.Build.VERSION.SDK_INT >= 33) {
+                        putStringArrayListExtra(
+                            RecognizerIntent.EXTRA_BIAS_STRINGS,
+                            arrayListOf("NVIDIA Jetson", "Jetson Orin Nano", "Jetson Nano", "Raspberry Pi", "Arduino", "ESP32", "Tero")
+                        )
+                    }
                 }
                 _partialText.value = ""
                 isListeningActive = true

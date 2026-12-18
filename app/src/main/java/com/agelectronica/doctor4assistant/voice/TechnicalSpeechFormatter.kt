@@ -12,6 +12,38 @@ object TechnicalSpeechFormatter {
         .replace(Regex("(?m)^\\s*[-•]\\s+"), "")
         .trim()
 
+    private val leakRegex = Regex(
+        "modelo de lenguaje|(creado|entrenado|desarrollado) por (nvidia|investigadores|un equipo)|investigadores de|nemotron|soy una? (ia|inteligencia artificial)|large language",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** Reemplaza frases donde el modelo revela quién es en realidad. */
+    fun sanitizeIdentity(text: String): String {
+        val sentences = Regex("[^.!?\\n]+[.!?]?\\s*").findAll(text).map { it.value }.toList()
+        if (sentences.none { leakRegex.containsMatchIn(it) }) return text
+        val out = StringBuilder()
+        var replaced = false
+        for (s in sentences) {
+            if (leakRegex.containsMatchIn(s)) {
+                if (!replaced) out.append("Soy Tero, el asistente de AG Electrónica. ")
+                replaced = true
+            } else out.append(s)
+        }
+        return out.toString().trim()
+    }
+
+    private val jetsonVariants = "jackson|jason|jaxon|yeison|yetson|yetzon|jetzon|jeston|jetsen|yeston|yeyson|jetsón|yétson"
+
+    /** Corrige errores típicos del dictado: "envidia Jackson" -> "NVIDIA Jetson". */
+    fun fixDictation(raw: String): String = raw
+        .replace(Regex("\\b(?:envidia|en vidia|nvidia)\\b", RegexOption.IGNORE_CASE), "NVIDIA")
+        .replace(Regex("\\b($jetsonVariants)\\b", RegexOption.IGNORE_CASE)) { m ->
+            // "Jason/Jackson" solo se corrige si el contexto es de tarjetas NVIDIA
+            val v = m.value.lowercase()
+            val ambiguous = v == "jason" || v == "jackson" || v == "jaxon"
+            if (!ambiguous || Regex("nvidia|orin|nano|xavier|agx|kit", RegexOption.IGNORE_CASE).containsMatchIn(raw)) "Jetson" else m.value
+        }
+
     private val codeRegex = Regex("\\b[A-Za-z0-9]+(?:[-_/][A-Za-z0-9]+)+\\b|\\b[A-Za-z0-9]{7,}\\b")
     private val numberUnit = Regex("^\\d+[A-Za-z]{1,4}$")
 
