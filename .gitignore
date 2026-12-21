@@ -1,0 +1,14 @@
+/*.iml
+.gradle
+/build/
+/app/build/
+/app/local.properties
+/app/google-services.json
+/app/keystore*
+*.jks
+*.keystore
+.idea/
+*.log
+.DS_Store
+catalog_unified.csv
+/app/src/main/assets/config/ai_config.json

@@ -1,96 +1,141 @@
-import json
+#!/usr/bin/env python3
+"""
+build_catalog_db.py
+Genera catalog_prebuilt.db (SQLite FTS5) a partir de catalog_unified.csv.
+Requisitos: ninguno (solo librería estándar de Python).
+Uso: python scripts/build_catalog_db.py
+"""
+
+import csv
 import os
 import re
 import sqlite3
-import time
+import sys
+import unicodedata
 
-INPUT_JSON = "/working_dir/c_826b776caf1e6547/user_uploaded_files/ttl=63d/user_uploaded/num partes.json"
-PROJECT_DIR = "/working_dir/c_826b776caf1e6547/artifacts/file_generation/ttl=63d/intermediate/Doctor4RobotAssistant"
-OUT_DB = os.path.join(PROJECT_DIR, "app/src/main/assets/knowledge/catalog_prebuilt.db")
-OUT_CTX = os.path.join(PROJECT_DIR, "app/src/main/assets/knowledge/contexto_institucional.txt")
-SRC_CTX = "/working_dir/c_826b776caf1e6547/user_uploaded_files/ttl=63d/user_uploaded/DOCUMENTO MAESTRO DE CONTEXTO INSTITUCIONAL.txt"
-
-os.makedirs(os.path.dirname(OUT_DB), exist_ok=True)
-if os.path.exists(OUT_DB):
-    os.remove(OUT_DB)
-
-def normalize_code(val: str) -> str:
-    return re.sub(r"[^A-Z0-9]", "", val.upper())
-
-t0 = time.time()
-with open(INPUT_JSON, "r", encoding="utf-8", errors="replace") as f:
-    data = json.load(f)
-
-records = data.get("RECORDS", [])
-valid_rows = []
-for r in records:
-    ces = str(r.get("CES", "")).strip()
-    if not ces or ces.upper() == "MUESTRA":
-        continue
-    num_parte = str(r.get("NUM_PARTE", "")).strip()
-    parte = str(r.get("PARTE", "")).strip()
-    if not num_parte and not parte:
-        continue
-    valid_rows.append((num_parte, parte, normalize_code(num_parte), normalize_code(parte), ces))
-
-conn = sqlite3.connect(OUT_DB)
-cur = conn.cursor()
-cur.execute("PRAGMA journal_mode = OFF")
-cur.execute("PRAGMA synchronous = OFF")
-cur.execute("PRAGMA page_size = 4096")
-
-cur.execute("""
-CREATE TABLE products (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    num_parte TEXT NOT NULL,
-    parte TEXT NOT NULL,
-    code_norm TEXT NOT NULL,
-    parte_norm TEXT NOT NULL,
-    ces TEXT NOT NULL
-)
-""")
-
-cur.executemany(
-    "INSERT INTO products (num_parte, parte, code_norm, parte_norm, ces) VALUES (?, ?, ?, ?, ?)",
-    valid_rows
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CSV_PATH = os.path.join(BASE_DIR, "catalog_unified.csv")
+OUTPUT_DB = os.path.join(
+    BASE_DIR, "app", "src", "main", "assets", "knowledge", "catalog_prebuilt.db"
 )
 
-cur.execute("CREATE INDEX idx_products_code_norm ON products(code_norm)")
-cur.execute("CREATE INDEX idx_products_parte_norm ON products(parte_norm)")
 
-cur.execute("""
-CREATE VIRTUAL TABLE products_fts USING fts5(
-    num_parte,
-    parte,
-    ces,
-    content='products',
-    content_rowid='id',
-    tokenize='unicode61 remove_diacritics 2'
-)
-""")
-cur.execute("INSERT INTO products_fts(products_fts) VALUES('rebuild')")
-conn.commit(); cur.execute("VACUUM")
-conn.commit()
+def normalize(text: str) -> str:
+    if not text:
+        return ""
+    text = unicodedata.normalize("NFD", str(text))
+    text = "".join(c for c in text if unicodedata.category(c) != "Mn")
+    return text.upper().strip()
 
-# Verify speed & accuracy
-t_q = time.time()
-res1 = cur.execute("SELECT num_parte, parte, ces FROM products WHERE code_norm = ?", ("16SD",)).fetchall()
-res2 = cur.execute("""
-    SELECT p.num_parte, p.parte, p.ces
-    FROM products_fts f
-    JOIN products p ON p.id = f.rowid
-    WHERE products_fts MATCH 'capacitor* AND poliester*'
-    ORDER BY bm25(products_fts, 10.0, 8.0, 1.0)
-    LIMIT 5
-""").fetchall()
-q_ms = (time.time() - t_q) * 1000
-conn.close()
 
-# Copy institutional context
-with open(SRC_CTX, "r", encoding="utf-8", errors="replace") as src, open(OUT_CTX, "w", encoding="utf-8") as dst:
-    dst.write(src.read())
+def clean_part_code(text: str) -> str:
+    if not text:
+        return ""
+    return re.sub(r"[^A-Z0-9\-]", "", str(text).upper().strip())
 
-print(f"Built {OUT_DB} in {time.time() - t0:.2f}s")
-print(f"Valid rows indexed: {len(valid_rows)}, DB size: {os.path.getsize(OUT_DB):,} bytes")
-print(f"Sample exact query (16SD): {res1}")
-print(f"Sample FTS5 query (capacitor* AND poliester*): {len(res2)} hits in {q_ms:.2f}ms")
+
+def main():
+    if not os.path.exists(CSV_PATH):
+        print(f"[ERROR] No se encontró: {CSV_PATH}")
+        print("Primero ejecuta: scripts/export_catalog_simple.ps1")
+        sys.exit(1)
+
+    # Crear directorio de salida si no existe
+    output_dir = os.path.dirname(OUTPUT_DB)
+    os.makedirs(output_dir, exist_ok=True)
+
+    products = []
+    # Usar utf-8-sig para manejar el BOM que agrega PowerShell
+    with open(CSV_PATH, encoding="utf-8-sig", newline="") as f:
+        reader = csv.DictReader(f)
+        print(f"[INFO] Columnas detectadas: {reader.fieldnames}")
+        for row in reader:
+            num_parte = (row.get("num_parte") or "").strip()
+            if not num_parte:
+                continue
+            products.append({
+                "num_parte": num_parte,
+                "codigo_norm": clean_part_code(num_parte),
+                "parte": (row.get("parte") or num_parte).strip(),
+                "ces": (row.get("ces") or row.get("parte") or num_parte).strip(),
+                "categoria": (row.get("categoria") or "").strip(),
+                "subcategoria": (row.get("subcategoria") or "").strip(),
+                "marca": (row.get("marca") or "").strip(),
+                "tags": (row.get("tags") or "").strip(),
+                "url_producto": (row.get("url_producto") or "").strip(),
+                "fuente": (row.get("fuente") or "").strip(),
+            })
+
+    # Deduplicar
+    seen = set()
+    unique = []
+    for p in products:
+        if p["num_parte"] not in seen:
+            seen.add(p["num_parte"])
+            unique.append(p)
+
+    print(f"[INFO] Productos únicos del CSV: {len(unique)}")
+
+    if len(unique) == 0:
+        print("[ERROR] No se pudieron leer productos del CSV. Verifica el archivo.")
+        sys.exit(1)
+
+    if os.path.exists(OUTPUT_DB):
+        os.remove(OUTPUT_DB)
+
+    conn = sqlite3.connect(OUTPUT_DB)
+    cur = conn.cursor()
+
+    cur.execute("""
+        CREATE TABLE products (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            num_parte TEXT NOT NULL,
+            codigo_norm TEXT NOT NULL,
+            parte TEXT NOT NULL,
+            ces TEXT NOT NULL,
+            categoria TEXT,
+            subcategoria TEXT,
+            marca TEXT,
+            tags TEXT,
+            url_producto TEXT,
+            fuente TEXT
+        )
+    """)
+
+    cur.execute("""
+        CREATE VIRTUAL TABLE products_fts USING fts5(
+            num_parte, parte, ces, categoria, subcategoria, marca, tags,
+            content='products', content_rowid='id'
+        )
+    """)
+
+    for i, p in enumerate(unique, start=1):
+        cur.execute(
+            """INSERT INTO products
+               (num_parte, codigo_norm, parte, ces, categoria, subcategoria, marca, tags, url_producto, fuente)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                p["num_parte"], p["codigo_norm"], p["parte"], p["ces"],
+                p["categoria"], p["subcategoria"], p["marca"], p["tags"],
+                p["url_producto"], p["fuente"],
+            ),
+        )
+        cur.execute(
+            """INSERT INTO products_fts(rowid, num_parte, parte, ces, categoria, subcategoria, marca, tags)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (i, p["num_parte"], p["parte"], p["ces"], p["categoria"],
+             p["subcategoria"], p["marca"], p["tags"]),
+        )
+
+    cur.execute("CREATE INDEX idx_products_codigo_norm ON products(codigo_norm)")
+    cur.execute("CREATE INDEX idx_products_num_parte ON products(num_parte)")
+    cur.execute("CREATE INDEX idx_products_marca ON products(marca)")
+
+    conn.commit()
+    conn.close()
+    print(f"[OK] DB generada: {OUTPUT_DB}")
+    print(f"[OK] {len(unique)} productos indexados")
+
+
+if __name__ == "__main__":
+    main()

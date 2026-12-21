@@ -1,4 +1,4 @@
-package com.agelectronica.doctor4assistant.domain.orchestrator
+﻿package com.agelectronica.doctor4assistant.domain.orchestrator
 
 import com.agelectronica.doctor4assistant.data.local.config.ConfigRepository
 import com.agelectronica.doctor4assistant.data.local.db.CatalogDatabaseHelper
@@ -8,8 +8,7 @@ import com.agelectronica.doctor4assistant.data.remote.NimStreamEvent
 import com.agelectronica.doctor4assistant.data.remote.NvidiaNimClient
 import com.agelectronica.doctor4assistant.domain.model.AgentPhase
 import com.agelectronica.doctor4assistant.domain.model.ChatTurn
-import com.agelectronica.doctor4assistant.domain.model.ProductRecord
-import com.agelectronica.doctor4assistant.domain.model.RobotEmotion
+import com.agelectronica.doctor4assistant.domain.model.ProductRecord\r\nimport com.agelectronica.doctor4assistant.domain.model.ProductValidationStatus\r\nimport com.agelectronica.doctor4assistant.domain.model.RobotEmotion
 import com.agelectronica.doctor4assistant.domain.search.HybridProductSearchUseCase
 import com.agelectronica.doctor4assistant.robot.RobotHardwareController
 import com.agelectronica.doctor4assistant.voice.SpeechInputManager
@@ -31,8 +30,7 @@ data class AssistantUiState(
     val phase: AgentPhase = AgentPhase.IDLE,
     val emotion: RobotEmotion = RobotEmotion.NEUTRAL,
     val turns: List<ChatTurn> = emptyList(),
-    val activeProducts: List<ProductRecord> = emptyList(),
-    val partialTranscript: String = "",
+    val activeProducts: List<ProductRecord> = emptyList(),\r\n    val productValidationStatus: ProductValidationStatus = ProductValidationStatus.NOT_FOUND,\r\n    val partialTranscript: String = "",
     val sttAvailable: Boolean = true,
     val sttHint: String = "",
     val indexedProductsCount: Int = 0,
@@ -61,7 +59,7 @@ class JarvisAgentOrchestrator @Inject constructor(
             turns = listOf(
                 ChatTurn(
                     isUser = false,
-                    text = "Hola, soy Tero, el asistente de AG Electrónica. Pregúntame por componentes, números de parte o soluciones de Edge AI. Prometo no juzgar ese proyecto que \"solo necesita una resistencia más\"."
+                    text = "Hola, soy Tero, el asistente de AG ElectrÃ³nica. PregÃºntame por componentes, nÃºmeros de parte o soluciones de Edge AI. Prometo no juzgar ese proyecto que \"solo necesita una resistencia mÃ¡s\"."
                 )
             )
         )
@@ -89,7 +87,7 @@ class JarvisAgentOrchestrator @Inject constructor(
             }
         }
         speechOut.setOnQueueDrainedListener {
-            // No reabrir el micrófono mientras la respuesta sigue llegando
+            // No reabrir el micrÃ³fono mientras la respuesta sigue llegando
             if (_uiState.value.phase == AgentPhase.SPEAKING &&
                 _uiState.value.turns.lastOrNull()?.isStreaming != true
             ) {
@@ -137,7 +135,7 @@ class JarvisAgentOrchestrator @Inject constructor(
     }
 
     fun submitUserQuery(rawQuery: String) {
-        // Corrige cómo el dictado suele escribir "NVIDIA Jetson"
+        // Corrige cÃ³mo el dictado suele escribir "NVIDIA Jetson"
         val query = TechnicalSpeechFormatter.fixDictation(rawQuery.trim())
         if (query.isEmpty()) return
 
@@ -164,20 +162,25 @@ class JarvisAgentOrchestrator @Inject constructor(
         setPhase(AgentPhase.THINKING, RobotEmotion.THINKING)
 
         activeQueryJob = scope.launch {
-            val matchedProducts = hybridSearch.search(query, limit = 3)
-            _uiState.update { it.copy(activeProducts = matchedProducts) }
+            val searchResult = hybridSearch.search(query, limit = 5)\r\n            val matchedProducts = searchResult.products\r\n            _uiState.update { it.copy(\r\n                activeProducts = matchedProducts,\r\n                productValidationStatus = searchResult.status\r\n            )}
 
             val catalogContext = if (matchedProducts.isEmpty()) {
                 ""
             } else {
                 matchedProducts.joinToString("\n") { p ->
-                    "- NUM_PARTE: ${p.numParte} | PARTE: ${p.parte} | DESCRIPCIÓN: ${p.ces}"
+                    "- NUM_PARTE: ${p.numParte} | PARTE: ${p.parte} | DESCRIPCIÃ“N: ${p.ces}"
                 }
             }
 
             val aiCfg = configRepository.aiConfig.value
             val sucursalCfg = configRepository.sucursalConfig.value
-            val systemPrompt = contextLoader.buildSystemPrompt(query, sucursalCfg, catalogContext)
+            'val productExistenceNote = when (searchResult.status) {
+                ProductValidationStatus.NOT_FOUND ->
+                    "\\n\\nIMPORTANTE: No se encontró ningún producto que coincida con '$query' en el catálogo de AG Electrónica. Responde con honestidad que no lo comercializan y sugiere revisar el catálogo en https://agelectronica.com/"
+                else -> ""
+            }
+
+            val systemPrompt = contextLoader.buildSystemPrompt(query, sucursalCfg, catalogContext) + productExistenceNote'
 
             val historyMessages = _uiState.value.turns
                 .dropLast(1)
@@ -238,7 +241,7 @@ class JarvisAgentOrchestrator @Inject constructor(
                             speechOut.speakQueued(safe)
                             spokenText.append(safe).append(' ')
                             spokenSentences++
-                            // Tope: Tero no da discursos (máx. 4 frases)
+                            // Tope: Tero no da discursos (mÃ¡x. 4 frases)
                             if (spokenSentences >= 4) {
                                 nimClient.cancelActiveStream()
                                 finishTurn(spokenText.toString())
@@ -256,9 +259,9 @@ class JarvisAgentOrchestrator @Inject constructor(
                         }
                         val finalText = fullBuffer.toString().ifBlank {
                             if (matchedProducts.isNotEmpty()) {
-                                "Encontré ${matchedProducts.size} coincidencias en nuestro catálogo local. Puedes revisar los códigos en pantalla."
+                                "EncontrÃ© ${matchedProducts.size} coincidencias en nuestro catÃ¡logo local. Puedes revisar los cÃ³digos en pantalla."
                             } else {
-                                "No recibí respuesta del modelo. Por favor intenta nuevamente."
+                                "No recibÃ­ respuesta del modelo. Por favor intenta nuevamente."
                             }
                         }
                         finishTurn(finalText)
@@ -267,7 +270,7 @@ class JarvisAgentOrchestrator @Inject constructor(
                     is NimStreamEvent.Error -> {
                         if (done) return@collect
                         val fallbackMsg = if (matchedProducts.isNotEmpty()) {
-                            "Tengo un pequeño problema para conectarme, pero encontré ${matchedProducts.size} opciones en el catálogo que puedes revisar en pantalla."
+                            "Tengo un pequeÃ±o problema para conectarme, pero encontrÃ© ${matchedProducts.size} opciones en el catÃ¡logo que puedes revisar en pantalla."
                         } else {
                             event.message
                         }
@@ -312,3 +315,4 @@ class JarvisAgentOrchestrator @Inject constructor(
         speechOut.release()
     }
 }
+

@@ -1,4 +1,4 @@
-plugins {
+﻿plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.serialization")
@@ -29,7 +29,7 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -95,7 +95,7 @@ dependencies {
     implementation("com.google.dagger:hilt-android:2.51.1")
     kapt("com.google.dagger:hilt-compiler:2.51.1")
 
-    // Generación local de códigos QR para fichas de producto
+    // GeneraciÃ³n local de cÃ³digos QR para fichas de producto
     implementation("com.google.zxing:core:3.5.3")
 
     // Corrutinas
@@ -105,3 +105,4 @@ dependencies {
 kapt {
     correctErrorTypes = true
 }
+
