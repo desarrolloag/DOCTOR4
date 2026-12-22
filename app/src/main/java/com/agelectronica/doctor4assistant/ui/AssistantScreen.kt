@@ -1,4 +1,4 @@
-﻿package com.agelectronica.doctor4assistant.ui
+package com.agelectronica.doctor4assistant.ui
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -26,8 +26,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.toImageBitmap
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -81,7 +81,6 @@ fun AssistantScreen(
             .padding(horizontal = 24.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Barra superior institucional
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -89,14 +88,14 @@ fun AssistantScreen(
         ) {
             Column {
                 Text(
-                    text = "AG ELECTRÃ“NICA",
+                    text = "AG ELECTRONICA",
                     color = AccentCyan,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 1.5.sp
                 )
                 Text(
-                    text = "Asistente TERO Â· ${state.indexedProductsCount} partes indexadas",
+                    text = "TERO · ${state.indexedProductsCount} partes indexadas",
                     color = TextSecondary,
                     fontSize = 14.sp
                 )
@@ -112,14 +111,13 @@ fun AssistantScreen(
                 IconButton(onClick = { showSettings = true }) {
                     Icon(
                         imageVector = Icons.Default.Settings,
-                        contentDescription = "ConfiguraciÃ³n tÃ©cnica",
+                        contentDescription = "Configuración técnica",
                         tint = TextSecondary
                     )
                 }
             }
         }
 
-        // Rostro / Orbe reactivo estilo OpenJarvis para pantalla vertical de 27"
         RobotOrbHeader(
             phase = state.phase,
             partialTranscript = state.partialTranscript,
@@ -127,7 +125,6 @@ fun AssistantScreen(
             activeModel = state.activeModel
         )
 
-        // Historial conversacional
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -140,7 +137,6 @@ fun AssistantScreen(
             }
         }
 
-        // Fichas de catÃ¡logo encontradas (NUM_PARTE + PARTE + CES + QR)
         if (state.activeProducts.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -160,12 +156,11 @@ fun AssistantScreen(
             }
         }
 
-        // Chips de consulta rÃ¡pida tÃ¡ctil
         val quickPrompts = listOf(
             "Capacitor 0.1uF 250V",
             "Adaptador SOP a DIP 16",
-            "Â¿Tienen NVIDIA Jetson?",
-            "Â¿DÃ³nde compro o cotizo?"
+            "¿Tienen NVIDIA Jetson?",
+            "¿Dónde compro o cotizo?"
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(quickPrompts) { prompt ->
@@ -177,7 +172,6 @@ fun AssistantScreen(
             }
         }
 
-        // Entrada de texto opcional / fallback si la ROM no tiene STT de Google
         if (showTextInput) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -188,7 +182,7 @@ fun AssistantScreen(
                     value = textDraft,
                     onValueChange = { textDraft = it },
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("Escribe tu consulta o nÃºmero de parte...", color = TextSecondary) },
+                    placeholder = { Text("Escribe tu consulta o número de parte...", color = TextSecondary) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = TextPrimary,
@@ -219,7 +213,6 @@ fun AssistantScreen(
             }
         }
 
-        // BotÃ³n principal de Voz / Barge-In (InterrupciÃ³n)
         val isBusy = state.phase == AgentPhase.SPEAKING || state.phase == AgentPhase.THINKING
         Button(
             onClick = {
@@ -251,8 +244,8 @@ fun AssistantScreen(
                 text = when {
                     isBusy -> "INTERRUMPIR Y HABLAR (BARGE-IN)"
                     state.phase == AgentPhase.LISTENING -> "ESCUCHANDO... (TOCA PARA REINICIAR)"
-                    state.sttAvailable -> "TOCA PARA HABLAR EN ESPAÃ‘OL"
-                    else -> "STT NATIVO NO DISPONIBLE Â· USA EL TECLADO"
+                    state.sttAvailable -> "TOCA PARA HABLAR EN ESPAÑOL"
+                    else -> "STT NATIVO NO DISPONIBLE · USA EL TECLADO"
                 },
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
@@ -304,9 +297,9 @@ private fun RobotOrbHeader(
     val phaseLabel = when (phase) {
         AgentPhase.IDLE -> "Listo para atenderte"
         AgentPhase.LISTENING -> "Escuchando..."
-        AgentPhase.THINKING -> "Buscando en catÃ¡logo y pensando..."
+        AgentPhase.THINKING -> "Buscando en catálogo y pensando..."
         AgentPhase.SPEAKING -> "Respondiendo..."
-        AgentPhase.ERROR -> "Error de conexiÃ³n"
+        AgentPhase.ERROR -> "Error de conexión"
     }
 
     Row(
@@ -335,11 +328,9 @@ private fun RobotOrbHeader(
                     color = BgDark,
                     radius = size.minDimension * 0.34f
                 )
-                // Ojos digitales del asistente DOCTOR4
                 val eyeY = center.y - 4f
                 drawCircle(color = phaseColor, radius = 7f, center = Offset(center.x - 16f, eyeY))
                 drawCircle(color = phaseColor, radius = 7f, center = Offset(center.x + 16f, eyeY))
-                // LÃ­nea de voz
                 drawLine(
                     color = phaseColor,
                     start = Offset(center.x - 16f, center.y + 16f),
@@ -374,7 +365,7 @@ private fun RobotOrbHeader(
                 )
             }
             Text(
-                text = "TERO Â· asistente de AG ElectrÃ³nica",
+                text = "TERO · asistente de AG Electrónica",
                 color = TextSecondary.copy(alpha = 0.75f),
                 fontSize = 12.sp
             )
@@ -471,7 +462,7 @@ private fun ProductCatalogCard(product: ProductRecord) {
                 contentAlignment = Alignment.Center
             ) {
                 Image(
-                    bitmap = qrBitmap,
+                    imageBitmap = qrBitmap,
                     contentDescription = "QR ${product.numParte}",
                     modifier = Modifier.fillMaxSize()
                 )
@@ -479,6 +470,3 @@ private fun ProductCatalogCard(product: ProductRecord) {
         }
     }
 }
-
-
-

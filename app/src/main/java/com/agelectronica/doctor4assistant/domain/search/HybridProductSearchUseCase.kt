@@ -1,5 +1,6 @@
 ﻿package com.agelectronica.doctor4assistant.domain.search
 
+import android.database.Cursor
 import com.agelectronica.doctor4assistant.data.local.db.CatalogDatabaseHelper
 import com.agelectronica.doctor4assistant.domain.model.ProductRecord
 import com.agelectronica.doctor4assistant.domain.model.ProductValidationStatus
@@ -278,7 +279,7 @@ class HybridProductSearchUseCase @Inject constructor(
     private fun plain(word: String): String =
         java.text.Normalizer.normalize(word.lowercase(), java.text.Normalizer.Form.NFD)
             .replace(Regex("\\p{M}+"), "")
-            .trim('Â¿', 'Â¡', '?', '!', ',', '.')
+            .trim('\u00BF', '\u00A1', '?', '!', ',', '.')
 
     private fun normalizeCode(raw: String): String {
         return raw.uppercase().replace(Regex("[^A-Z0-9]"), "")
