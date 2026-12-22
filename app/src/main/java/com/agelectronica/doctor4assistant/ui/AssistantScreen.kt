@@ -1,4 +1,4 @@
-package com.agelectronica.doctor4assistant.ui
+﻿package com.agelectronica.doctor4assistant.ui
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -24,7 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Color`nimport androidx.compose.ui.graphics.toImageBitmap`
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -87,14 +88,14 @@ fun AssistantScreen(
         ) {
             Column {
                 Text(
-                    text = "AG ELECTRÓNICA",
+                    text = "AG ELECTRÃ“NICA",
                     color = AccentCyan,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 1.5.sp
                 )
                 Text(
-                    text = "Asistente TERO · ${state.indexedProductsCount} partes indexadas",
+                    text = "Asistente TERO Â· ${state.indexedProductsCount} partes indexadas",
                     color = TextSecondary,
                     fontSize = 14.sp
                 )
@@ -110,7 +111,7 @@ fun AssistantScreen(
                 IconButton(onClick = { showSettings = true }) {
                     Icon(
                         imageVector = Icons.Default.Settings,
-                        contentDescription = "Configuración técnica",
+                        contentDescription = "ConfiguraciÃ³n tÃ©cnica",
                         tint = TextSecondary
                     )
                 }
@@ -138,7 +139,7 @@ fun AssistantScreen(
             }
         }
 
-        // Fichas de catálogo encontradas (NUM_PARTE + PARTE + CES + QR)
+        // Fichas de catÃ¡logo encontradas (NUM_PARTE + PARTE + CES + QR)
         if (state.activeProducts.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -158,12 +159,12 @@ fun AssistantScreen(
             }
         }
 
-        // Chips de consulta rápida táctil
+        // Chips de consulta rÃ¡pida tÃ¡ctil
         val quickPrompts = listOf(
             "Capacitor 0.1uF 250V",
             "Adaptador SOP a DIP 16",
-            "¿Tienen NVIDIA Jetson?",
-            "¿Dónde compro o cotizo?"
+            "Â¿Tienen NVIDIA Jetson?",
+            "Â¿DÃ³nde compro o cotizo?"
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(quickPrompts) { prompt ->
@@ -186,7 +187,7 @@ fun AssistantScreen(
                     value = textDraft,
                     onValueChange = { textDraft = it },
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("Escribe tu consulta o número de parte...", color = TextSecondary) },
+                    placeholder = { Text("Escribe tu consulta o nÃºmero de parte...", color = TextSecondary) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = TextPrimary,
@@ -217,7 +218,7 @@ fun AssistantScreen(
             }
         }
 
-        // Botón principal de Voz / Barge-In (Interrupción)
+        // BotÃ³n principal de Voz / Barge-In (InterrupciÃ³n)
         val isBusy = state.phase == AgentPhase.SPEAKING || state.phase == AgentPhase.THINKING
         Button(
             onClick = {
@@ -249,8 +250,8 @@ fun AssistantScreen(
                 text = when {
                     isBusy -> "INTERRUMPIR Y HABLAR (BARGE-IN)"
                     state.phase == AgentPhase.LISTENING -> "ESCUCHANDO... (TOCA PARA REINICIAR)"
-                    state.sttAvailable -> "TOCA PARA HABLAR EN ESPAÑOL"
-                    else -> "STT NATIVO NO DISPONIBLE · USA EL TECLADO"
+                    state.sttAvailable -> "TOCA PARA HABLAR EN ESPAÃ‘OL"
+                    else -> "STT NATIVO NO DISPONIBLE Â· USA EL TECLADO"
                 },
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
@@ -302,9 +303,9 @@ private fun RobotOrbHeader(
     val phaseLabel = when (phase) {
         AgentPhase.IDLE -> "Listo para atenderte"
         AgentPhase.LISTENING -> "Escuchando..."
-        AgentPhase.THINKING -> "Buscando en catálogo y pensando..."
+        AgentPhase.THINKING -> "Buscando en catÃ¡logo y pensando..."
         AgentPhase.SPEAKING -> "Respondiendo..."
-        AgentPhase.ERROR -> "Error de conexión"
+        AgentPhase.ERROR -> "Error de conexiÃ³n"
     }
 
     Row(
@@ -337,7 +338,7 @@ private fun RobotOrbHeader(
                 val eyeY = center.y - 4f
                 drawCircle(color = phaseColor, radius = 7f, center = Offset(center.x - 16f, eyeY))
                 drawCircle(color = phaseColor, radius = 7f, center = Offset(center.x + 16f, eyeY))
-                // Línea de voz
+                // LÃ­nea de voz
                 drawLine(
                     color = phaseColor,
                     start = Offset(center.x - 16f, center.y + 16f),
@@ -372,7 +373,7 @@ private fun RobotOrbHeader(
                 )
             }
             Text(
-                text = "TERO · asistente de AG Electrónica",
+                text = "TERO Â· asistente de AG ElectrÃ³nica",
                 color = TextSecondary.copy(alpha = 0.75f),
                 fontSize = 12.sp
             )
@@ -416,7 +417,7 @@ private fun ChatBubbleItem(turn: ChatTurn) {
 @Composable
 private fun ProductCatalogCard(product: ProductRecord) {
     val qrBitmap = remember(product.catalogUrl) {
-        QrCodeGenerator.generate(product.catalogUrl, 170)
+        QrCodeGenerator.generateBitmap(product.catalogUrl, 170)?.toImageBitmap()
     }
 
     Row(
@@ -477,3 +478,6 @@ private fun ProductCatalogCard(product: ProductRecord) {
         }
     }
 }
+
+
+
