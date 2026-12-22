@@ -1,4 +1,4 @@
-﻿package com.agelectronica.doctor4assistant.domain.orchestrator
+package com.agelectronica.doctor4assistant.domain.orchestrator
 
 import com.agelectronica.doctor4assistant.data.local.config.ConfigRepository
 import com.agelectronica.doctor4assistant.data.local.db.CatalogDatabaseHelper
@@ -63,7 +63,7 @@ class JarvisAgentOrchestrator @Inject constructor(
             turns = listOf(
                 ChatTurn(
                     isUser = false,
-                    text = "Hola, soy Tero, el asistente de AG ElectrÃ³nica. PregÃºntame por componentes, nÃºmeros de parte o soluciones de Edge AI. Prometo no juzgar ese proyecto que \"solo necesita una resistencia mÃ¡s\"."
+                    text = "Hola, soy Tero, el asistente de AG Electrónica. Pregúntame por componentes, números de parte o soluciones de Edge AI. Prometo no juzgar ese proyecto que \"solo necesita una resistencia más\"."
                 )
             )
         )
@@ -91,7 +91,6 @@ class JarvisAgentOrchestrator @Inject constructor(
             }
         }
         speechOut.setOnQueueDrainedListener {
-            // No reabrir el micrÃ³fono mientras la respuesta sigue llegando
             if (_uiState.value.phase == AgentPhase.SPEAKING &&
                 _uiState.value.turns.lastOrNull()?.isStreaming != true
             ) {
@@ -123,9 +122,6 @@ class JarvisAgentOrchestrator @Inject constructor(
         )
     }
 
-    /**
-     * Barge-in inmediato: corta TTS, cancela stream HTTP de NIM y reactiva escucha.
-     */
     fun interruptAndListen() {
         activeQueryJob?.cancel()
         nimClient.cancelActiveStream()
@@ -139,7 +135,6 @@ class JarvisAgentOrchestrator @Inject constructor(
     }
 
     fun submitUserQuery(rawQuery: String) {
-        // Corrige cÃ³mo el dictado suele escribir "NVIDIA Jetson"
         val query = TechnicalSpeechFormatter.fixDictation(rawQuery.trim())
         if (query.isEmpty()) return
 
@@ -177,19 +172,20 @@ class JarvisAgentOrchestrator @Inject constructor(
                 ""
             } else {
                 matchedProducts.joinToString("\n") { p ->
-                    "- NUM_PARTE: ${p.numParte} | PARTE: ${p.parte} | DESCRIPCIÃ“N: ${p.ces}"
+                    "- NUM_PARTE: ${p.numParte} | MARCA: ${p.marca} | CATEGORIA: ${p.categoria} | PARTE: ${p.displayName} | CES: ${p.ces}"
                 }
             }
 
             val aiCfg = configRepository.aiConfig.value
             val sucursalCfg = configRepository.sucursalConfig.value
-            'val productExistenceNote = when (searchResult.status) {
+
+            val productExistenceNote = when (searchResult.status) {
                 ProductValidationStatus.NOT_FOUND ->
-                    "\\n\\nIMPORTANTE: No se encontró ningún producto que coincida con '$query' en el catálogo de AG Electrónica. Responde con honestidad que no lo comercializan y sugiere revisar el catálogo en https://agelectronica.com/"
+                    "\n\nIMPORTANTE: No se encontró ningún producto que coincida con '$query' en el catálogo de AG Electrónica. Responde con honestidad que no lo comercializan y sugiere revisar el catálogo en https://agelectronica.com/"
                 else -> ""
             }
 
-            val systemPrompt = contextLoader.buildSystemPrompt(query, sucursalCfg, catalogContext) + productExistenceNote'
+            val systemPrompt = contextLoader.buildSystemPrompt(query, sucursalCfg, catalogContext) + productExistenceNote
 
             val historyMessages = _uiState.value.turns
                 .dropLast(1)
@@ -235,7 +231,6 @@ class JarvisAgentOrchestrator @Inject constructor(
                         updateAssistantTurn(assistantTurnId, TechnicalSpeechFormatter.cleanForDisplay(TechnicalSpeechFormatter.sanitizeIdentity(fullBuffer.toString())), matchedProducts, isStreaming = true)
 
                         val buffered = sentenceBuffer.toString()
-                        // Un punto solo cierra frase si va seguido de espacio (no corta "3.5" ni "agelectronica.com")
                         val lastBoundary = buffered.indices.lastOrNull { k ->
                             val ch = buffered[k]
                             ch == '!' || ch == '?' || ch == '\n' ||
@@ -250,7 +245,6 @@ class JarvisAgentOrchestrator @Inject constructor(
                             speechOut.speakQueued(safe)
                             spokenText.append(safe).append(' ')
                             spokenSentences++
-                            // Tope: Tero no da discursos (mÃ¡x. 4 frases)
                             if (spokenSentences >= 4) {
                                 nimClient.cancelActiveStream()
                                 finishTurn(spokenText.toString())
@@ -268,9 +262,9 @@ class JarvisAgentOrchestrator @Inject constructor(
                         }
                         val finalText = fullBuffer.toString().ifBlank {
                             if (matchedProducts.isNotEmpty()) {
-                                "EncontrÃ© ${matchedProducts.size} coincidencias en nuestro catÃ¡logo local. Puedes revisar los cÃ³digos en pantalla."
+                                "Encontré ${matchedProducts.size} coincidencias en nuestro catálogo local. Puedes revisar los códigos en pantalla."
                             } else {
-                                "No recibÃ­ respuesta del modelo. Por favor intenta nuevamente."
+                                "No recibí respuesta del modelo. Por favor intenta nuevamente."
                             }
                         }
                         finishTurn(finalText)
@@ -279,7 +273,7 @@ class JarvisAgentOrchestrator @Inject constructor(
                     is NimStreamEvent.Error -> {
                         if (done) return@collect
                         val fallbackMsg = if (matchedProducts.isNotEmpty()) {
-                            "Tengo un pequeÃ±o problema para conectarme, pero encontrÃ© ${matchedProducts.size} opciones en el catÃ¡logo que puedes revisar en pantalla."
+                            "Tengo un pequeño problema para conectarme, pero encontré ${matchedProducts.size} opciones en el catálogo que puedes revisar en pantalla."
                         } else {
                             event.message
                         }
@@ -324,5 +318,3 @@ class JarvisAgentOrchestrator @Inject constructor(
         speechOut.release()
     }
 }
-
-
