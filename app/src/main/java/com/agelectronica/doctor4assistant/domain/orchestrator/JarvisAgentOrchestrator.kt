@@ -26,9 +26,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.serializable
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -108,7 +108,6 @@ class JarvisAgentOrchestrator @Inject constructor(
             if (_uiState.value.phase == AgentPhase.SPEAKING &&
                 _uiState.value.turns.lastOrNull()?.isStreaming != true
             ) {
-                // Pausa de 500ms para evitar eco de la bocina antes de abrir micrófono
                 scope.launch {
                     delay(500)
                     if (_uiState.value.phase == AgentPhase.SPEAKING &&
@@ -140,13 +139,8 @@ class JarvisAgentOrchestrator @Inject constructor(
                 ) {
                     startListening()
                 }
-            },
-            onTimeout = {
-                // Timeout de 8 segundos: volver a IDLE sin capturar ruido ambiental
-                setPhase(AgentPhase.IDLE, RobotEmotion.NEUTRAL)
             }
         )
-        // Programar reinicio automático tras 60s de inactividad
         scheduleInactivityReset()
     }
 
@@ -336,7 +330,6 @@ class JarvisAgentOrchestrator @Inject constructor(
 
                     is NimStreamEvent.Error -> {
                         if (done) return@collect
-                        // FALLBACK OFFLINE: Si falla NVIDIA NIM, mostrar productos de SQLite local
                         val fallbackMsg = if (allMatchedProducts.isNotEmpty()) {
                             "Tengo un problema para conectarme al servidor, pero aquí tienes ${allMatchedProducts.size} opciones de nuestro catálogo local que puedes revisar en pantalla."
                         } else {
@@ -355,7 +348,7 @@ class JarvisAgentOrchestrator @Inject constructor(
     private fun scheduleInactivityReset() {
         inactivityJob?.cancel()
         inactivityJob = scope.launch {
-            delay(60000) // 60 segundos de inactividad
+            delay(60000)
             resetSession()
         }
     }
@@ -385,13 +378,6 @@ class JarvisAgentOrchestrator @Inject constructor(
             )
         }
         setPhase(AgentPhase.IDLE, RobotEmotion.NEUTRAL)
-    }
-
-    fun forceVolumeMax() {
-        // Solicitar volumen al 90-100% al iniciar (se maneja en MainActivity vía AudioManager)
-        scope.launch {
-            robotHardware.onEmotionChanged(RobotEmotion.NEUTRAL)
-        }
     }
 
     private fun updateAssistantTurn(

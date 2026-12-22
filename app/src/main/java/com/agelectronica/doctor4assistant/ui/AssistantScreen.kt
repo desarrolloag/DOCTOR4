@@ -24,9 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.toImageBitmap
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -157,7 +155,7 @@ fun AssistantScreen(
             "¿Dónde compro o cotizo?"
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(quickPrompts) { prompt ->
+            items(quickPrompts, key = { it }) { prompt ->
                 AssistChip(
                     onClick = { onSubmitText(prompt) },
                     label = { Text(prompt, color = TextPrimary, fontSize = 14.sp) },
@@ -402,11 +400,6 @@ private fun ChatBubbleItem(turn: ChatTurn) {
 
 @Composable
 private fun ProductCatalogCard(product: ProductRecord) {
-    val qrUrl = product.catalogUrl
-    val qrBitmap = remember(qrUrl) {
-        QrCodeGenerator.generateBitmap(qrUrl, 200)?.toImageBitmap()
-    }
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -426,20 +419,12 @@ private fun ProductCatalogCard(product: ProductRecord) {
                 .padding(4.dp),
             contentAlignment = Alignment.Center
         ) {
-            if (qrBitmap != null) {
-                Image(
-                    imageBitmap = qrBitmap,
-                    contentDescription = "QR ${product.numParte}",
-                    modifier = Modifier.size(88.dp)
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Default.QrCode,
-                    contentDescription = "QR ${product.numParte}",
-                    tint = AccentCyan,
-                    modifier = Modifier.size(64.dp)
-                )
-            }
+            Icon(
+                imageVector = Icons.Default.QrCode,
+                contentDescription = "QR ${product.numParte}",
+                tint = AccentCyan,
+                modifier = Modifier.size(64.dp)
+            )
         }
 
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
