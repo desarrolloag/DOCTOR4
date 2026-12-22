@@ -8,7 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -25,7 +24,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.toImageBitmap
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -138,18 +139,13 @@ fun AssistantScreen(
         if (state.activeProducts.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Mis 3 mejores opciones (revisa código en pantalla)",
+                    text = "Opciones disponibles:",
                     color = AccentCyan,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
                 )
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    items(state.activeProducts, key = { it.id }) { product ->
-                        ProductCatalogCard(product = product)
-                    }
+                state.activeProducts.take(3).forEach { product ->
+                    ProductCatalogCard(product = product)
                 }
             }
         }
@@ -406,60 +402,81 @@ private fun ChatBubbleItem(turn: ChatTurn) {
 
 @Composable
 private fun ProductCatalogCard(product: ProductRecord) {
+    val qrUrl = product.catalogUrl
+    val qrBitmap = remember(qrUrl) {
+        QrCodeGenerator.generateBitmap(qrUrl, 200)?.toImageBitmap()
+    }
+
     Row(
         modifier = Modifier
-            .width(460.dp)
+            .fillMaxWidth()
+            .height(110.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(SurfaceCard)
             .border(1.dp, AccentCyan.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-            .padding(14.dp),
+            .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                text = product.numParte,
-                color = AccentCyan,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.ExtraBold,
-                fontFamily = FontFamily.Monospace
-            )
-            if (product.parte.isNotBlank() && product.parte != product.numParte) {
-                Text(
-                    text = "Alt: ${product.parte}",
-                    color = AccentAmber,
-                    fontSize = 13.sp,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
-            Text(
-                text = product.ces,
-                color = TextPrimary,
-                fontSize = 14.sp,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = "agelectronica.com",
-                color = TextSecondary,
-                fontSize = 12.sp
-            )
-        }
-
-        // Icono de QR placeholder (sin generación dinámica para evitar problemas de compatibilidad)
         Box(
             modifier = Modifier
-                .size(104.dp)
+                .size(96.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color.White)
                 .padding(4.dp),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = Icons.Default.QrCode,
-                contentDescription = "QR ${product.numParte}",
-                tint = AccentCyan,
-                modifier = Modifier.size(64.dp)
+            if (qrBitmap != null) {
+                Image(
+                    imageBitmap = qrBitmap,
+                    contentDescription = "QR ${product.numParte}",
+                    modifier = Modifier.size(88.dp)
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Default.QrCode,
+                    contentDescription = "QR ${product.numParte}",
+                    tint = AccentCyan,
+                    modifier = Modifier.size(64.dp)
+                )
+            }
+        }
+
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = product.numParte,
+                color = AccentCyan,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (product.marca.isNotBlank()) {
+                Text(
+                    text = "Marca: ${product.marca}",
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (product.parte.isNotBlank() && product.parte != product.numParte) {
+                Text(
+                    text = "Alt: ${product.parte}",
+                    color = AccentAmber,
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = product.ces,
+                color = TextPrimary,
+                fontSize = 13.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

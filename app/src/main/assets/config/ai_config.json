@@ -1,4 +1,4 @@
-{
+﻿{
   "endpointUrl": "https://integrate.api.nvidia.com/v1/chat/completions",
   "apiKey": "",
   "activeModel": "nvidia/nemotron-3.5-lightning-30b-a3b",
@@ -8,7 +8,7 @@
     "nvidia/nemotron-3.5-super-vl-120b-a12b"
   ],
   "temperature": 0.25,
-  "maxTokens": 350,
+  "maxTokens": 600,
   "stream": true,
   "kioskPin": "2026",
   "continuousListeningDefault": true

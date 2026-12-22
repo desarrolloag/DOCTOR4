@@ -25,6 +25,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.serializable
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -42,6 +46,12 @@ data class AssistantUiState(
     val errorBanner: String? = null
 )
 
+@Serializable
+data class AgentResponse(
+    val textoVoz: String = "",
+    val skusMostrar: List<String> = emptyList()
+)
+
 @Singleton
 class JarvisAgentOrchestrator @Inject constructor(
     private val configRepository: ConfigRepository,
@@ -55,6 +65,8 @@ class JarvisAgentOrchestrator @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var activeQueryJob: Job? = null
+
+    private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
     private val _uiState = MutableStateFlow(
         AssistantUiState(
@@ -162,16 +174,12 @@ class JarvisAgentOrchestrator @Inject constructor(
 
         activeQueryJob = scope.launch {
             val searchResult = hybridSearch.search(query, limit = 5)
-            val matchedProducts = searchResult.products
-            _uiState.update { it.copy(
-                activeProducts = matchedProducts,
-                productValidationStatus = searchResult.status
-            )}
+            val allMatchedProducts = searchResult.products
 
-            val catalogContext = if (matchedProducts.isEmpty()) {
-                ""
+            val catalogContext = if (allMatchedProducts.isEmpty()) {
+                "No se encontraron productos relevantes en el catálogo."
             } else {
-                matchedProducts.joinToString("\n") { p ->
+                allMatchedProducts.joinToString("\n") { p ->
                     "- NUM_PARTE: ${p.numParte} | MARCA: ${p.marca} | CATEGORIA: ${p.categoria} | PARTE: ${p.displayName} | CES: ${p.ces}"
                 }
             }
@@ -185,7 +193,25 @@ class JarvisAgentOrchestrator @Inject constructor(
                 else -> ""
             }
 
-            val systemPrompt = contextLoader.buildSystemPrompt(query, sucursalCfg, catalogContext) + productExistenceNote
+            val systemPrompt = """
+            Eres TERO, asistente conversacional de AG Electrónica S.A.P.I. de C.V.
+            REGLAS ESTRICTAS:
+            1. Usa ÚNICAMENTE productos del catálogo local proporcionado abajo.
+            2. Responde con un JSON válido con EXACTAMENTE estos dos campos:
+               - "textoVoz": respuesta corta de máximo 2 oraciones, tono vendedor, español de México.
+               - "skusMostrar": arreglo de 1 a 3 NUM_PARTE exactos que existan en el catálogo y que quieras recomendar.
+            3. Si no hay productos relevantes: textoVoz dice honestamente que no lo comercializan, skusMostrar vacío [].
+            4. NO inventes productos. NO digas "no vendemos" si el catálogo sí lo tiene.
+            5. NO uses introducciones largas. Ve directo al punto.
+            6. Los detalles técnicos van en la tarjeta de pantalla, no los recites por voz.
+
+            Consulta del usuario: $query
+            Productos del catálogo relevante:
+            $catalogContext
+            $productExistenceNote
+
+            Responde SOLO con el JSON, sin texto adicional antes o después.
+            """.trimIndent()
 
             val historyMessages = _uiState.value.turns
                 .dropLast(1)
@@ -200,12 +226,12 @@ class JarvisAgentOrchestrator @Inject constructor(
             var spokenSentences = 0
             var done = false
 
-            fun finishTurn(finalText: String) {
+            fun finishTurn(finalText: String, productsToShow: List<ProductRecord>) {
                 done = true
                 updateAssistantTurn(
                     assistantTurnId,
                     TechnicalSpeechFormatter.cleanForDisplay(TechnicalSpeechFormatter.sanitizeIdentity(finalText)),
-                    matchedProducts,
+                    productsToShow,
                     isStreaming = false
                 )
                 if (!speechOut.isSpeaking.value) {
@@ -228,7 +254,7 @@ class JarvisAgentOrchestrator @Inject constructor(
                             setPhase(AgentPhase.SPEAKING, RobotEmotion.SPEAKING)
                         }
 
-                        updateAssistantTurn(assistantTurnId, TechnicalSpeechFormatter.cleanForDisplay(TechnicalSpeechFormatter.sanitizeIdentity(fullBuffer.toString())), matchedProducts, isStreaming = true)
+                        updateAssistantTurn(assistantTurnId, TechnicalSpeechFormatter.cleanForDisplay(TechnicalSpeechFormatter.sanitizeIdentity(fullBuffer.toString())), allMatchedProducts, isStreaming = true)
 
                         val buffered = sentenceBuffer.toString()
                         val lastBoundary = buffered.indices.lastOrNull { k ->
@@ -247,7 +273,7 @@ class JarvisAgentOrchestrator @Inject constructor(
                             spokenSentences++
                             if (spokenSentences >= 4) {
                                 nimClient.cancelActiveStream()
-                                finishTurn(spokenText.toString())
+                                finishTurn(spokenText.toString(), allMatchedProducts)
                                 return@collect
                             }
                         }
@@ -260,24 +286,45 @@ class JarvisAgentOrchestrator @Inject constructor(
                             speechOut.speakQueued(TechnicalSpeechFormatter.sanitizeIdentity(remaining))
                             sentenceBuffer.clear()
                         }
-                        val finalText = fullBuffer.toString().ifBlank {
-                            if (matchedProducts.isNotEmpty()) {
-                                "Encontré ${matchedProducts.size} coincidencias en nuestro catálogo local. Puedes revisar los códigos en pantalla."
+
+                        val rawResponse = fullBuffer.toString().trim()
+                        val agentResponse = try {
+                            json.decodeFromString<AgentResponse>(rawResponse)
+                        } catch (e: Exception) {
+                            AgentResponse(
+                                textoVoz = rawResponse.take(500),
+                                skusMostrar = allMatchedProducts.map { it.numParte }
+                            )
+                        }
+
+                        val finalText = if (agentResponse.textoVoz.isNotBlank()) {
+                            agentResponse.textoVoz
+                        } else {
+                            if (allMatchedProducts.isNotEmpty()) {
+                                "Encontré ${allMatchedProducts.size} coincidencias en nuestro catálogo. Puedes revisar los códigos en pantalla."
                             } else {
                                 "No recibí respuesta del modelo. Por favor intenta nuevamente."
                             }
                         }
-                        finishTurn(finalText)
+
+                        val productsToShow = if (agentResponse.skusMostrar.isNotEmpty()) {
+                            val skusSet = agentResponse.skusMostrar.toSet()
+                            allMatchedProducts.filter { it.numParte in skusSet }
+                        } else {
+                            emptyList()
+                        }
+
+                        finishTurn(finalText, productsToShow)
                     }
 
                     is NimStreamEvent.Error -> {
                         if (done) return@collect
-                        val fallbackMsg = if (matchedProducts.isNotEmpty()) {
-                            "Tengo un pequeño problema para conectarme, pero encontré ${matchedProducts.size} opciones en el catálogo que puedes revisar en pantalla."
+                        val fallbackMsg = if (allMatchedProducts.isNotEmpty()) {
+                            "Tengo un problema para conectarme, pero encontré ${allMatchedProducts.size} opciones en el catálogo que puedes revisar en pantalla."
                         } else {
                             event.message
                         }
-                        updateAssistantTurn(assistantTurnId, fallbackMsg, matchedProducts, isStreaming = false)
+                        updateAssistantTurn(assistantTurnId, fallbackMsg, allMatchedProducts, isStreaming = false)
                         _uiState.update { it.copy(errorBanner = event.message) }
                         speechOut.speakQueued(fallbackMsg)
                         setPhase(AgentPhase.ERROR, RobotEmotion.NEUTRAL)
