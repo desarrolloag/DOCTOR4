@@ -8,7 +8,9 @@ import com.agelectronica.doctor4assistant.data.remote.NimStreamEvent
 import com.agelectronica.doctor4assistant.data.remote.NvidiaNimClient
 import com.agelectronica.doctor4assistant.domain.model.AgentPhase
 import com.agelectronica.doctor4assistant.domain.model.ChatTurn
-import com.agelectronica.doctor4assistant.domain.model.ProductRecord\r\nimport com.agelectronica.doctor4assistant.domain.model.ProductValidationStatus\r\nimport com.agelectronica.doctor4assistant.domain.model.RobotEmotion
+import com.agelectronica.doctor4assistant.domain.model.ProductRecord
+import com.agelectronica.doctor4assistant.domain.model.ProductValidationStatus
+import com.agelectronica.doctor4assistant.domain.model.RobotEmotion
 import com.agelectronica.doctor4assistant.domain.search.HybridProductSearchUseCase
 import com.agelectronica.doctor4assistant.robot.RobotHardwareController
 import com.agelectronica.doctor4assistant.voice.SpeechInputManager
@@ -30,7 +32,9 @@ data class AssistantUiState(
     val phase: AgentPhase = AgentPhase.IDLE,
     val emotion: RobotEmotion = RobotEmotion.NEUTRAL,
     val turns: List<ChatTurn> = emptyList(),
-    val activeProducts: List<ProductRecord> = emptyList(),\r\n    val productValidationStatus: ProductValidationStatus = ProductValidationStatus.NOT_FOUND,\r\n    val partialTranscript: String = "",
+    val activeProducts: List<ProductRecord> = emptyList(),
+    val productValidationStatus: ProductValidationStatus = ProductValidationStatus.NOT_FOUND,
+    val partialTranscript: String = "",
     val sttAvailable: Boolean = true,
     val sttHint: String = "",
     val indexedProductsCount: Int = 0,
@@ -162,7 +166,12 @@ class JarvisAgentOrchestrator @Inject constructor(
         setPhase(AgentPhase.THINKING, RobotEmotion.THINKING)
 
         activeQueryJob = scope.launch {
-            val searchResult = hybridSearch.search(query, limit = 5)\r\n            val matchedProducts = searchResult.products\r\n            _uiState.update { it.copy(\r\n                activeProducts = matchedProducts,\r\n                productValidationStatus = searchResult.status\r\n            )}
+            val searchResult = hybridSearch.search(query, limit = 5)
+            val matchedProducts = searchResult.products
+            _uiState.update { it.copy(
+                activeProducts = matchedProducts,
+                productValidationStatus = searchResult.status
+            )}
 
             val catalogContext = if (matchedProducts.isEmpty()) {
                 ""
@@ -315,4 +324,5 @@ class JarvisAgentOrchestrator @Inject constructor(
         speechOut.release()
     }
 }
+
 
