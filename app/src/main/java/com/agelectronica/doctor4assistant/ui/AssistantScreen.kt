@@ -25,9 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.toImageBitmap
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -140,7 +138,7 @@ fun AssistantScreen(
         if (state.activeProducts.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Mis 3 mejores opciones (escanea el QR para precio y existencia en agelectronica.com)",
+                    text = "Mis 3 mejores opciones (revisa código en pantalla)",
                     color = AccentCyan,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
@@ -408,10 +406,6 @@ private fun ChatBubbleItem(turn: ChatTurn) {
 
 @Composable
 private fun ProductCatalogCard(product: ProductRecord) {
-    val qrBitmap = remember(product.catalogUrl) {
-        QrCodeGenerator.generateBitmap(product.catalogUrl, 170)?.toImageBitmap()
-    }
-
     Row(
         modifier = Modifier
             .width(460.dp)
@@ -452,21 +446,21 @@ private fun ProductCatalogCard(product: ProductRecord) {
             )
         }
 
-        if (qrBitmap != null) {
-            Box(
-                modifier = Modifier
-                    .size(104.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color.White)
-                    .padding(4.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    imageBitmap = qrBitmap,
-                    contentDescription = "QR ${product.numParte}",
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+        // Icono de QR placeholder (sin generación dinámica para evitar problemas de compatibilidad)
+        Box(
+            modifier = Modifier
+                .size(104.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color.White)
+                .padding(4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.QrCode,
+                contentDescription = "QR ${product.numParte}",
+                tint = AccentCyan,
+                modifier = Modifier.size(64.dp)
+            )
         }
     }
 }
