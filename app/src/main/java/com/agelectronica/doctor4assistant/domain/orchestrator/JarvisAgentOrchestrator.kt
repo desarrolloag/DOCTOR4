@@ -20,13 +20,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializable
 import javax.inject.Inject
@@ -43,7 +43,8 @@ data class AssistantUiState(
     val sttHint: String = "",
     val indexedProductsCount: Int = 0,
     val activeModel: String = "",
-    val errorBanner: String? = null
+    val errorBanner: String? = null,
+    val sessionResetNeeded: Boolean = false
 )
 
 @Serializable
@@ -65,6 +66,7 @@ class JarvisAgentOrchestrator @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var activeQueryJob: Job? = null
+    private var inactivityJob: Job? = null
 
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
@@ -106,10 +108,18 @@ class JarvisAgentOrchestrator @Inject constructor(
             if (_uiState.value.phase == AgentPhase.SPEAKING &&
                 _uiState.value.turns.lastOrNull()?.isStreaming != true
             ) {
-                if (configRepository.aiConfig.value.continuousListeningDefault && speechIn.isSttAvailable) {
-                    startListening()
-                } else {
-                    setPhase(AgentPhase.IDLE, RobotEmotion.NEUTRAL)
+                // Pausa de 500ms para evitar eco de la bocina antes de abrir micrófono
+                scope.launch {
+                    delay(500)
+                    if (_uiState.value.phase == AgentPhase.SPEAKING &&
+                        _uiState.value.turns.lastOrNull()?.isStreaming != true
+                    ) {
+                        if (configRepository.aiConfig.value.continuousListeningDefault && speechIn.isSttAvailable) {
+                            startListening()
+                        } else {
+                            setPhase(AgentPhase.IDLE, RobotEmotion.NEUTRAL)
+                        }
+                    }
                 }
             }
         }
@@ -130,8 +140,14 @@ class JarvisAgentOrchestrator @Inject constructor(
                 ) {
                     startListening()
                 }
+            },
+            onTimeout = {
+                // Timeout de 8 segundos: volver a IDLE sin capturar ruido ambiental
+                setPhase(AgentPhase.IDLE, RobotEmotion.NEUTRAL)
             }
         )
+        // Programar reinicio automático tras 60s de inactividad
+        scheduleInactivityReset()
     }
 
     fun interruptAndListen() {
@@ -167,7 +183,8 @@ class JarvisAgentOrchestrator @Inject constructor(
                     isUser = false,
                     text = "",
                     isStreaming = true
-                )
+                ),
+                sessionResetNeeded = false
             )
         }
         setPhase(AgentPhase.THINKING, RobotEmotion.THINKING)
@@ -319,18 +336,61 @@ class JarvisAgentOrchestrator @Inject constructor(
 
                     is NimStreamEvent.Error -> {
                         if (done) return@collect
+                        // FALLBACK OFFLINE: Si falla NVIDIA NIM, mostrar productos de SQLite local
                         val fallbackMsg = if (allMatchedProducts.isNotEmpty()) {
-                            "Tengo un problema para conectarme, pero encontré ${allMatchedProducts.size} opciones en el catálogo que puedes revisar en pantalla."
+                            "Tengo un problema para conectarme al servidor, pero aquí tienes ${allMatchedProducts.size} opciones de nuestro catálogo local que puedes revisar en pantalla."
                         } else {
-                            event.message
+                            "Estoy teniendo problemas de conexión. Por favor intenta nuevamente en unos momentos o visita https://agelectronica.com/"
                         }
                         updateAssistantTurn(assistantTurnId, fallbackMsg, allMatchedProducts, isStreaming = false)
-                        _uiState.update { it.copy(errorBanner = event.message) }
+                        _uiState.update { it.copy(errorBanner = fallbackMsg) }
                         speechOut.speakQueued(fallbackMsg)
-                        setPhase(AgentPhase.ERROR, RobotEmotion.NEUTRAL)
+                        setPhase(AgentPhase.IDLE, RobotEmotion.NEUTRAL)
                     }
                 }
             }
+        }
+    }
+
+    private fun scheduleInactivityReset() {
+        inactivityJob?.cancel()
+        inactivityJob = scope.launch {
+            delay(60000) // 60 segundos de inactividad
+            resetSession()
+        }
+    }
+
+    fun resetSession() {
+        activeQueryJob?.cancel()
+        nimClient.cancelActiveStream()
+        speechOut.stop()
+        speechIn.stopListening()
+        inactivityJob?.cancel()
+
+        _uiState.update { state ->
+            state.copy(
+                phase = AgentPhase.IDLE,
+                emotion = RobotEmotion.NEUTRAL,
+                turns = listOf(
+                    ChatTurn(
+                        isUser = false,
+                        text = "Hola, soy Tero, el asistente de AG Electrónica. Pregúntame por componentes, números de parte o soluciones de Edge AI. Prometo no juzgar ese proyecto que \"solo necesita una resistencia más\"."
+                    )
+                ),
+                activeProducts = emptyList(),
+                productValidationStatus = ProductValidationStatus.NOT_FOUND,
+                partialTranscript = "",
+                errorBanner = null,
+                sessionResetNeeded = false
+            )
+        }
+        setPhase(AgentPhase.IDLE, RobotEmotion.NEUTRAL)
+    }
+
+    fun forceVolumeMax() {
+        // Solicitar volumen al 90-100% al iniciar (se maneja en MainActivity vía AudioManager)
+        scope.launch {
+            robotHardware.onEmotionChanged(RobotEmotion.NEUTRAL)
         }
     }
 
@@ -363,5 +423,6 @@ class JarvisAgentOrchestrator @Inject constructor(
         nimClient.cancelActiveStream()
         speechIn.release()
         speechOut.release()
+        inactivityJob?.cancel()
     }
 }
