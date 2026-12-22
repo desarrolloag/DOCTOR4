@@ -16,9 +16,12 @@ jobs:
           python3 - <<'PY'
           import json, os
           p = "app/src/main/assets/config/ai_config.json"
-          c = json.load(open(p))
+          # Usar utf-8-sig para manejar archivos con o sin BOM
+          with open(p, "r", encoding="utf-8-sig") as f:
+              c = json.load(f)
           c["apiKey"] = os.environ.get("NVIDIA_API_KEY", "")
-          json.dump(c, open(p, "w"), indent=2)
+          with open(p, "w", encoding="utf-8") as f:
+              json.dump(c, f, indent=2, ensure_ascii=False)
           PY
       - run: gradle assembleDebug --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4

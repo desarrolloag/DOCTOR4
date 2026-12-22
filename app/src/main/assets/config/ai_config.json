@@ -1,4 +1,4 @@
-﻿{
+{
   "endpointUrl": "https://integrate.api.nvidia.com/v1/chat/completions",
   "apiKey": "",
   "activeModel": "nvidia/nemotron-3.5-lightning-30b-a3b",
